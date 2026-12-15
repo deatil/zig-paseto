@@ -6,6 +6,7 @@ const Allocator = std.mem.Allocator;
 pub const ecdsa = std.crypto.sign.ecdsa;
 pub const Ed25519 = std.crypto.sign.Ed25519;
 pub const EcdsaP384Sha384 = ecdsa.EcdsaP384Sha384;
+pub const MLDSA65 = std.crypto.sign.mldsa.MLDSA65;
 
 pub const rsa = @import("zig-rsa");
 pub const parser = @import("parser.zig");
@@ -29,6 +30,10 @@ pub const v4 = @import("v4.zig");
 pub const v4_local = @import("v4_local.zig");
 pub const v4_public = @import("v4_public.zig");
 
+pub const v5 = @import("v5.zig");
+pub const v5_local = @import("v5_local.zig");
+pub const v5_public = @import("v5_public.zig");
+
 pub const V1Local = Paseto(v1_local.V1Local, []const u8, []const u8);
 pub const V1Public = Paseto(v1_public.V1Public, rsa.SecretKey, rsa.PublicKey);
 
@@ -40,6 +45,9 @@ pub const V3Public = Paseto(v3_public.V3Public, EcdsaP384Sha384.SecretKey, Ecdsa
 
 pub const V4Local = Paseto(v4_local.V4Local, []const u8, []const u8);
 pub const V4Public = Paseto(v4_public.V4Public, Ed25519.SecretKey, Ed25519.PublicKey);
+
+pub const V5Local = Paseto(v5_local.V5Local, []const u8, []const u8);
+pub const V5Public = Paseto(v5_public.V5Public, MLDSA65.SecretKey, MLDSA65.PublicKey);
 
 pub const Error = error{
     PasetoTokenInvalid,
@@ -193,7 +201,6 @@ pub fn Paseto(comptime Encoder: type, comptime EncodeKeyType: type, comptime Dec
 
             if (t.getPartCount() < 3) {
                 defer t.deinit();
-
                 return Error.PasetoTokenInvalid;
             }
 
@@ -202,8 +209,7 @@ pub fn Paseto(comptime Encoder: type, comptime EncodeKeyType: type, comptime Dec
 
             if (!utils.eq(header, self.encoder.alg())) {
                 defer t.deinit();
-
-                return Error.PasetoTokenAlgoInvalid;
+                return error.PasetoTokenAlgoInvalid;
             }
 
             const claims = try t.getClaims();
@@ -212,7 +218,10 @@ pub fn Paseto(comptime Encoder: type, comptime EncodeKeyType: type, comptime Dec
             const footer = try t.getFooterRaw();
             defer self.alloc.free(footer);
 
-            const decoded = try self.encoder.decode(claims, decode_key, footer, self.implicit);
+            const decoded = self.encoder.decode(claims, decode_key, footer, self.implicit) catch |err| {
+                defer t.deinit();
+                return err;
+            };
 
             self.alloc.free(self.message);
             self.alloc.free(self.footer);

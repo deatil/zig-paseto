@@ -5,6 +5,7 @@ const Allocator = std.mem.Allocator;
 
 pub const ecdsa = std.crypto.sign.ecdsa;
 pub const Ed25519 = std.crypto.sign.Ed25519;
+pub const mldsa = std.crypto.sign.mldsa;
 
 const zpem = @import("zpem");
 
@@ -364,6 +365,131 @@ pub const ParseRSAKey = struct {
     }
 };
 
+// ===========================
+
+const oid_mldsa44_publickey = "2.16.840.1.101.3.4.3.17";
+const oid_mldsa65_publickey = "2.16.840.1.101.3.4.3.18";
+const oid_mldsa87_publickey = "2.16.840.1.101.3.4.3.19";
+
+pub const ParseMLDSA44Key = ParseMLDSAKey(mldsa.MLDSA44, CheckMLDSAOid(oid_mldsa44_publickey));
+pub const ParseMLDSA65Key = ParseMLDSAKey(mldsa.MLDSA65, CheckMLDSAOid(oid_mldsa65_publickey));
+pub const ParseMLDSA87Key = ParseMLDSAKey(mldsa.MLDSA87, CheckMLDSAOid(oid_mldsa87_publickey));
+
+/// check publickey OID
+pub fn CheckMLDSAOid(comptime publickey_oid: []const u8) type {
+    return struct {
+        const Self = @This();
+
+        /// check oid
+        pub fn check(oid: []const u8) !void {
+            try checkMLDSAPublickeyOid(oid, publickey_oid);
+        }
+    };
+}
+
+// parse key der
+pub fn ParseMLDSAKey(comptime MLDSA: type, comptime CheckOidFn: type) type {
+    return struct {
+        const Self = @This();
+
+        pub fn parseSecretKeyPEM(alloc: Allocator, str: []const u8) !MLDSA.SecretKey {
+            var p = try zpem.decode(alloc, str);
+            defer p.deinit();
+
+            const bytes = try p.getBytes();
+            defer alloc.free(bytes);
+
+            const k = try parseSecretKeyDer(bytes);
+            return k;
+        }
+
+        pub fn parsePublicKeyPEM(alloc: Allocator, str: []const u8) !MLDSA.PublicKey {
+            var p = try zpem.decode(alloc, str);
+            defer p.deinit();
+
+            const bytes = try p.getBytes();
+            defer alloc.free(bytes);
+
+            const k = try parsePublicKeyDer(bytes);
+            return k;
+        }
+
+        pub fn parsePublicKeyDer(bytes: []const u8) !MLDSA.PublicKey {
+            var parser = der.Parser{ .bytes = bytes };
+            _ = try parser.expectSequence();
+
+            const oid_seq = try parser.expectSequence();
+            const oid = try parser.expectOid();
+
+            try CheckOidFn.check(oid);
+
+            parser.seek(oid_seq.slice.end);
+            const pubkey = try parser.expectBitstring();
+
+            if (pubkey.bytes.len != MLDSA.PublicKey.encoded_length) {
+                return error.JWTMLDSAPublicKeyBytesLengthError;
+            }
+
+            var pubkey_bytes: [MLDSA.PublicKey.encoded_length]u8 = undefined;
+            @memcpy(pubkey_bytes[0..], pubkey.bytes);
+
+            return MLDSA.PublicKey.fromBytes(pubkey_bytes);
+        }
+
+        pub fn parseSecretKeyDer(bytes: []const u8) !MLDSA.SecretKey {
+            var parser = der.Parser{ .bytes = bytes };
+            _ = try parser.expectSequence();
+
+            const version = try parser.expectInt(u8);
+            if (version != 0) {
+                return error.JWTMLDSAPKCS8VersionError;
+            }
+
+            const oid_seq = try parser.expectSequence();
+            const oid = try parser.expectOid();
+
+            try CheckOidFn.check(oid);
+
+            parser.seek(oid_seq.slice.end);
+
+            const prikey_octet = try parser.expect(.universal, false, .octetstring);
+            const parse_prikey_bytes = parser.view(prikey_octet);
+
+            if (parse_prikey_bytes[0] != 0x80) {
+                return error.JWTInvalidMLDSASecretKey;
+            }
+
+            if (parse_prikey_bytes.len != 2 + MLDSA.KeyPair.seed_length) {
+                return error.JWTMLDSASecretKeyBytesLengthError;
+            }
+
+            if (parse_prikey_bytes[1] != MLDSA.KeyPair.seed_length) {
+                return error.JWTInvalidMLDSASecretKeyASN1Encoding;
+            }
+
+            var seed: [MLDSA.KeyPair.seed_length]u8 = undefined;
+            @memcpy(seed[0..], parse_prikey_bytes[2..]);
+
+            const kp = try MLDSA.KeyPair.generateDeterministic(seed);
+
+            return kp.secret_key;
+        }
+    };
+}
+
+fn checkMLDSAPublickeyOid(oid: []const u8, namedcurve_oid: []const u8) !void {
+    var buf: [256]u8 = undefined;
+    var stream: std.Io.Writer = .fixed(&buf);
+    try oids.decode(oid, &stream);
+
+    const oid_string = stream.buffered();
+    if (!std.mem.eql(u8, oid_string, namedcurve_oid)) {
+        return error.JWTEcdsaOIDNotSupport;
+    }
+
+    return;
+}
+
 test "ecdsa" {
     const alloc = testing.allocator;
 
@@ -417,5 +543,77 @@ test "eddsa" {
     try testing.expectEqual(true, signed.len > 0);
 
     const sig2 = Ed25519.Signature.fromBytes(signed);
+    try sig2.verify(msg, public_key);
+}
+
+test "mldsa" {
+    const alloc = testing.allocator;
+
+    const prikey = 
+        \\-----BEGIN PRIVATE KEY-----
+        \\MDQCAQAwCwYJYIZIAWUDBAMSBCKAIBbRB15gndF8gEtIQokaAYvOTNfW9a5U3mt
+        \\hqjNJjkVN
+        \\-----END PRIVATE KEY-----
+        ;
+    const pubkey = 
+        \\-----BEGIN PUBLIC KEY-----
+        \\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
+        \\-----END PUBLIC KEY-----
+        ;
+
+    const secret_key = try ParseMLDSA65Key.parseSecretKeyPEM(alloc, prikey);
+    const public_key = try ParseMLDSA65Key.parsePublicKeyPEM(alloc, pubkey);
+
+    const msg = "test-data";
+
+    var sk = try mldsa.MLDSA65.KeyPair.fromSecretKey(secret_key);
+
+    const sig = try sk.sign(msg[0..], null);
+    const signed = sig.toBytes();
+
+    try testing.expectEqual(true, signed.len > 0);
+
+    const sig2 = try mldsa.MLDSA65.Signature.fromBytes(signed);
     try sig2.verify(msg, public_key);
 }

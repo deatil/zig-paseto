@@ -2033,3 +2033,262 @@ test "Paseto getEncoder" {
     defer p1.deinit();
     try testing.expectFmt("v3.public", "{s}", .{p1.getEncoder().alg()});
 }
+
+test "V5Local EncryptDecrypt" {
+    const key = "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f";
+
+    var buf: [32]u8 = undefined;
+    const k = try std.fmt.hexToBytes(&buf, key);
+
+    const m = "{\"data\":\"this is a local message\",\"exp\":\"2026-12-15T00:00:00+00:00\"}";
+    const f = "{\"kid\":\"zVhMiPBP9fRf2snEcT7gFTioeA9COcNy9DfgL1W60haN\"}";
+    const i = "{\"test-vector\":\"2-S-3\"}";
+
+    const alloc = testing.allocator;
+
+    var e = paseto.V5Local.init(alloc);
+    defer e.deinit();
+
+    try e.withMessage(m);
+    try e.withFooter(f);
+    try e.withImplicit(i);
+
+    e.withRandom(random);
+
+    const token = try e.encode(k);
+    defer alloc.free(token);
+
+    // try testing.expectFmt("000", "{s}", .{token});
+
+    // ==================
+
+    var p = paseto.V5Local.init(alloc);
+    defer p.deinit();
+
+    try p.withImplicit(i);
+
+    try p.decode(token, k);
+
+    try testing.expectFmt(m, "{s}", .{p.message});
+    try testing.expectFmt(f, "{s}", .{p.footer});
+    try testing.expectFmt(i, "{s}", .{p.implicit});
+}
+
+test "V5Local EncryptDecrypt fail" {
+    const key = "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f";
+
+    var buf: [32]u8 = undefined;
+    const k = try std.fmt.hexToBytes(&buf, key);
+
+    const i = "{\"test-vector\":\"2-S-3\"}";
+
+    const alloc = testing.allocator;
+
+    var p = paseto.V5Local.init(alloc);
+    defer p.deinit();
+
+    try p.withImplicit(i);
+
+    const token = 
+        \\v5.local.qShVpt1Fq9VX4NdxQMIY1jdeEnuKKcM9LPfDsBwEFnUhRNqV8glvSc3cr01HKMMPNv_BI4ml_KA-dXuihz4g8oJQHmEw0ixduLmJj57vbSGsr52Ol5d8csCqI-_FBF6BbpToBamKlzd2Iv8VUwLfVYgeJBoC25_C9dNtEMWhCiY.eyJraWQiOiJ6VmhNaVBCUDlmUmYyc25FY1Q3Z0ZUaW9lQTlDT2NOeTlEZmdMMVc2MGhhTiJ6
+        ;
+
+    const res = p.decode(token, k);
+
+    try testing.expectError(error.PasetoInvalidPreAuthenticationHeader, res);
+}
+
+test "V5Public EncryptDecrypt" {
+    const m = "{\"data\":\"this is a signed message\",\"exp\":\"2026-12-15T00:00:00+00:00\"}";
+    const f = "{\"kid\":\"dYkISylxQeecEcHELfzF88UZrwbLolNiCdpzUHGw9Uqn\"}";
+    const i = "{\"test-vector\":\"2-S-5\"}";
+
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    const kp = paseto.MLDSA65.KeyPair.generate(io);
+
+    var e = paseto.V5Public.init(alloc);
+    defer e.deinit();
+
+    try e.withMessage(m);
+    try e.withFooter(f);
+    try e.withImplicit(i);
+
+    e.withRandom(random);
+
+    const token = try e.encode(kp.secret_key);
+    defer alloc.free(token);
+
+    // ==================
+
+    var p = paseto.V5Public.init(alloc);
+    defer p.deinit();
+
+    try p.withImplicit(i);
+
+    try p.decode(token, kp.public_key);
+
+    try testing.expectFmt(m, "{s}", .{p.message});
+    try testing.expectFmt(f, "{s}", .{p.footer});
+    try testing.expectFmt(i, "{s}", .{p.implicit});
+}
+
+test "V5Public EncryptDecrypt with pem key" {
+    const m = "{\"data\":\"this is a signed message\",\"exp\":\"2026-12-15T00:00:00+00:00\"}";
+    const f = "{\"kid\":\"dYkISylxQeecEcHELfzF88UZrwbLolNiCdpzUHGw9Uqn\"}";
+    const i = "{\"test-vector\":\"2-S-5\"}";
+
+    const alloc = testing.allocator;
+
+    const prikey = 
+        \\-----BEGIN PRIVATE KEY-----
+        \\MDQCAQAwCwYJYIZIAWUDBAMSBCKAIBbRB15gndF8gEtIQokaAYvOTNfW9a5U3mt
+        \\hqjNJjkVN
+        \\-----END PRIVATE KEY-----
+        ;
+    const pubkey = 
+        \\-----BEGIN PUBLIC KEY-----
+        \\MIIHsjALBglghkgBZQMEAxIDggehAKwspNFm+PcvJLc8ZtLLVt+g11TsdFEAtN1
+        \\5TgJVlqfBqTWwpsORLb3AONlXRgokIItLJqjSTlCTtFdFPXuSrenf4QiJh/Rg4g
+        \\fnN2wrSHzbMS2+uDva85RE9ghUAIvLv1QnD5nC5Nm3YH8ppQXnYSZIfiqW8AoWt
+        \\0r5MQo87R74X4+Lp2KwFqosiXAQHgQ1sf8p08pKaekeNdpThCHly5MQTafTImNd
+        \\wov2s1v/tOq1u2jFbROh0TnBOMR0SvD2jmcdD1kHt4sRgHgzPq/YSKXMimPX7EE
+        \\ZABF9bDFpMsZgYyFQ6ZBTkpPqg6zms4YgDltEzn22XHE8bpNHAsmsUlYFATyrLx
+        \\IGQ865ZooiqaDma/f8TsJSBG0cbrokGqDuSX2+TuYUL28yGKhZL+LzjCoOetxzI
+        \\HfsiFNhNNPy65X9VO2c5rH2GoSGnY51rJS7RlnzvP0UuRsHGBCT8+eZKkJFv5Qy
+        \\TsdUwBH4hm4FUG4s+vOA2xrM7LayWPLki0yfeUN2+Ndq1U/Zb4/w9hM4bSt+G0b
+        \\Lb/OHR/TXtsrnGxd4xF4XBqOhO+7eMo1nyfPV9Ya3LKEcXPTS5XYVP589u6uCeZ
+        \\g8uYH37FKA5ByS7/QCD6Jk1RX2XXfGIG6t3HwgbiY32U5+QYWfGYdiU/SpyN8rC
+        \\SgAXyttFpquZmcWpGluVt9k8jXMpn5UfR9r9OwLOULcZFC7ikpLy8GLiYNc4Ac8
+        \\eeBLWI2pgBJT+AWGow02W+8mhYqne+FSFT/Pt+RC36/iWH2blldbxoHD6pS0Cyl
+        \\XAoN3NCz+xWqpNNGn+d5KBLmsHNqfBZs2CSbanWqMy5U1fRUxfooGWSG1FDdp0Z
+        \\zcexB+2zj9XMUNGv8J22RroPpzP5LSZW5hIoXTA6ZR4ZBI6M7BhcpjBoo9oKJT0
+        \\OdFAoYcwhuG89NhkS5rVr20KnYU5E1BOwnbpGuWJVRP66H6EeI+ZTJwE3nPA8o3
+        \\++HNxsojwr5oUOEV97V3F+bRrPKK17BbEeio83YBh0SONf+avT5S8oNDOrp/ENE
+        \\zZrfyXXU3aKDYyKRgiUvb+jvtBgJ1/3feGX5zlJEfN+SxWGn4BlgLROXkGfZHsY
+        \\/iSeXaLqGbP7pvQRgbVK1gQpJ0gGyD1/GVYhWOlxtgraOyklT/1hdgp873VJ1Q/
+        \\9p4jA+rIJfJaWnTDLWyl8EqLtJO+BsPnruPD4UVB/b3DEX6FO7+ywPe5jDLzY0K
+        \\2MKGgDC1aEKoivoq5dBHlxcfCMnbk/1oVafSduqWocQIEzGNzUqHJYO0Kr3RAho
+        \\nEiXlaJ6R8ulUoxU+GA4UsBEPRiOYfbrgYA8odkLlNXrQEX95iDUEygi/mZcHFp
+        \\0v4Cpj0ivN4prd3lzdFE3LMmab6B74nUVa/+zpBVv6i/II2ZUnP9GZMfnUq070U
+        \\z40pwV6aCUZWXdz4GMsfA4AZxsVYrebNISAtoS7TSn/YSP4cPe/Cm+wFEEEkBUv
+        \\fRbJIV1Xy8ssN9isMT01aZudjuAsW7SKjEbYIsmUcThlSAKFhKLlvVVSzG9nu4R
+        \\kb7Z6hhq67gVf8dauJrmj2+zotS+vt/hOYAmh23Gwhzr6DJ7fdmx2jvKX5QWamH
+        \\QJ84WqqfzLuGzXpMOtR4/r/9hQIAo9EFOygWMiIB8HGvACK6Cq9tMLF87gDgwo3
+        \\7igERAEEvKNIBHPjlNTi5riQ2cpvd4qbdPefIV2EjAFQHpCebr2SI2DOqN4u06g
+        \\QOUng2xe9cF3tzpYefs10jHzzJStEHCDdZB/v+Ghq/WZdu+fjl4cd28JK+W3/PR
+        \\jMkqLpy9IJkNQMgUeACxcCKHusTuGO3wYpLGA3j42M8/iLs0XdBfFNb3QkLayY7
+        \\wqbNqcrs/QthFsJJFqotooxKXrcD30ZGo17kmUMEkYNAnztuHsFvjyH3yhww8rN
+        \\YyFLUbwzvesRSJc0D+rQduqYbSUYtj2/8Po11KXZgPXiO1Q+i422V4A2VLxzB41
+        \\finw4UhAShmDhZmqU0S4VtCFXq6ID9RiqqWm5oN7FopxHiD+/S+0ule4lZLmRad
+        \\siJ1v5jQU+KME19UNEYpTB707jmwDbN4mKYhTXh0Hl/NYN1BZqiW9XzwbGqPXeI
+        \\qD8Oyg5H2wuzGRhtWL5sWfCJcyMrqCVLEe2qIS9/3JKsq5VJvLoOHR2PtoHSbou
+        \\igzf63jAsvBgTRCgcKYYOX+z6XFWUIwXTVJXySz+gFGOrCI6DpONdSDdF/tbmLs
+        \\//a6TSdARpYPASc2ohxXKFgEyd9eAZXFBjzw8MyhJm/Fz4TgFqqAIrI1QGBvZAj
+        \\hSNAZfvNP15neevaOlxE4R5ZL2RUDXyg71OMSrnKtfluE2PoZOvVVGjDlHbywC+
+        \\va2jGydw6zbFq0FnN0LRyMzT+lorV58V4PBgEbrwYWH5HT4dk5XAgyeKZQtx722
+        \\DueOYV/m0BIx4MIF4KvDI2eRBbQUxJul1XoE1/Z1unL5CWFUHSVPwVPOF7AJ8kQ
+        \\ZjIi4zq+C0KEAc6C2oXkGH8jSbtaToGCTVyljDc2VOdgLpwB6Ul4H9Hc5KuuzgF
+        \\93cAn/cq8+KnvHQac1VegdwVhKd/htVBnFlMSAVQjd7I9IbCD
+        \\-----END PUBLIC KEY-----
+        ;
+
+    const secret_key = try paseto.parser.ParseMLDSA65Key.parseSecretKeyPEM(alloc, prikey);
+    const public_key = try paseto.parser.ParseMLDSA65Key.parsePublicKeyPEM(alloc, pubkey);
+
+    var e = paseto.V5Public.init(alloc);
+    defer e.deinit();
+
+    try e.withMessage(m);
+    try e.withFooter(f);
+    try e.withImplicit(i);
+
+    e.withRandom(random);
+
+    const token = try e.encode(secret_key);
+    defer alloc.free(token);
+
+    // try testing.expectFmt("000", "{s}", .{token});
+
+    // ==================
+
+    var p = paseto.V5Public.init(alloc);
+    defer p.deinit();
+
+    try p.withImplicit(i);
+
+    try p.decode(token, public_key);
+
+    try testing.expectFmt(m, "{s}", .{p.message});
+    try testing.expectFmt(f, "{s}", .{p.footer});
+    try testing.expectFmt(i, "{s}", .{p.implicit});
+}
+
+test "V5Public EncryptDecrypt fail with pem key" {
+    const i = "{\"test-vector\":\"2-S-5\"}";
+
+    const alloc = testing.allocator;
+
+    const pubkey = 
+        \\-----BEGIN PUBLIC KEY-----
+        \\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
+        \\-----END PUBLIC KEY-----
+        ;
+
+    const public_key = try paseto.parser.ParseMLDSA65Key.parsePublicKeyPEM(alloc, pubkey);
+
+    var p = paseto.V5Public.init(alloc);
+    defer p.deinit();
+
+    try p.withImplicit(i);
+
+    const token = 
+        \\v5.public.eyJkYXRhIjoidGhpcyBpcyBhIHNpZ25lZCBtZXNzYWdlIiwiZXhwIjoiMjAyNi0xMi0xNVQwMDowMDowMCswMDowMCJ9bZc5IQa2EbhBOHZHNrORlQQOscQuumqQ189S8LLgLqOo8S33wvgeopxxosQcIz3TNR0Kjqc7d2Bzwa1KcCWZHKTbF6JuyohF6uqpJxbJgq-xs_UvVKt7b7VrDqRTEzLKaFyh_hNkrIjpWTscC8jeTj5422WijL_cY93Y7PdCDQ_36gC_ESdHMfcQxSp5R5Fsr3l3Fg7n-SsQlo63IdomkyovRb1Ippvr5gRwZ5ikVMY6XMrHUVkzp9LhMs5DhRlc56zWFRz45qF7vDay0Pubbj0FoLFEPanwZnc_2uoYLRl278KItSH41NO3QdBkur93F4EPZ0NX4qGpCcI-oJi87fD-huVFP5JOw4kS0jruprcV6wmQhPqZPiaf4J6WqhU6G41IWby3MRniJ4yI_dGoKjuYQuchPUkMmAVfBe8ns3Y8jkAWbNLwRqbCE5SfAxo8o9MvQ7FPSNXl-eSncaP5nj-NaZOVFWYXx8cvDt9JSqD-qR4LLFGEBC-hrbB5MUb2iGOygVtlKL1i0QZ4Vlk6_9t62xFsow78niSC5funiAAO1CN3CgB35fld9eQqcUitCfjdBgwFkH77Ba9NFAF734C_K87b4UaER-V61l-l5YCFU_XRyyWXvXehSlPpj_PUq5jjier6CH8wL87dk69_-A-N1gX-Q9R5HhouAJ1l58pQcfbTIh4fuftvysUKDWLxufl3m3pisey2Y05iqISKCXnlG4lU56xgQVmqyFezNWwCqItLofweMDqXV8LD8Oj3GzmW3qzSg28vC5EVWf5zzUFR7VRABTw0_mBJkCpMsNkO9ot2l2hqDLnDI-ykK7Sh05m2S_zYoobnmBEaWr1qA2UpVUZXIUDJ8urPcpMi_awm8tU7VA6WAXoCCaEHZwai4Ri0GUiFFwsCDOvfYXkPTwgWTxYlOKEYFIB_RP_uwyc_ZwiFn5x-xqwZIGL8X2S_1Rp7kD4RrY21-nsF9zGHuxfSh1AiSw5IadeWR-TT1MqgQvx8nT0ZopKpCFwQqEDdBX4w_K5bbv3_fg34thlAcQ54HtP3X2iUXcFSp9BILrS4EqYgvNaTCpW_RX8OWjeHKdGnO4R_aotM-HnSB1s6Ulv2_siBVbDHbpWWJjzJpqz0bffzdghNeDQab3HnDwFenhQhJ-rrKa29w5sFLluUYh9ejcfvenWBYXGmOm8PG7_vZwt4X1qYje-OQVX725_NIyHHKH80QZPOPPthpnXov3McylOl8JeqFuqRF7NIchiB60ojxy3-AuSG9VS0mXXNpTOiejs18U4ucwICUAzb39tcrCKDwID8-w0ha-Femh9IGauOaC2okh3bCZl7knYM6xPKb1_opjktwnNWhBkCrfC3C3g-0OFNoi44HOfnKUBhvaLy80tXgwvzkPbDZS1xgkf5ObjC8AWFwSCekXTlg7qFQxZjavB8zuf6dFMy6B-RNaqUZzbEpLK-r0i9ljKfRgDdFxtX7QpAzCSJoHPv1hZtlU1SdBsesprdHNJv8nR1CLYVOYTwQMxC77IzCIhh1hliDk0vruaK8j9ew8H1Y-jEls7svQSO_sjCjlOVYQcbFOtJKEwCYw5Cnqif9jsq1JZJ-gnFAbeqkZWGlrKfvJs67Xr04Vlhx8k1P5iW8fHq3SrZddaVeiliB0f466jtsNqVv0DEaGkt0qnd-2IhmphTqlQP1eEQXPYYCGCt72IBJaehTB7E9i-m992acsg-LycOulUGryU3NApWXo5nb-bPU74tAZ6_sZ2d6nBFgHMlM8mmH7Kr1uqiWmI1XNLVXptxEmHlRDsldyhRmsS4N2M1M0h_AUkcyanavr6tMuI1eoxl8c9KwxgGIIAYSGTACMN_YsW9bOaVmgT4yD-KR0Q3uqlqDqgx42zAT6s6wCo9f1OT_xCCmb5Z8RIWjxJvAf_U9a9hUda-pkBnwRCBnqIGFd9kYUBikhzzslbVFK6MSLW2xbE2ae3RD3TErn4T32hdSWK6vI5Vn4gQmaxDP-jDAXD7HzjEcRZIQViItcI-uZQTYP9dww-59xBsD-mQeHkkVwqmDTDQPS3q-PmIdn0KLDNcZ0efti8o-gmV0cgWp1Is3Jyu30OZpPVJeGx-sugcr09S26uxFClfn1CN3IaKmUyONYKbm7k7XFf8TFa92jel3aGiIHuJI0PfiU8PTt7D8-DRcxDWpZW0iA_2Jpm59IxKY6_L6ZPPcTrJ4XvR3fkcJ9M5T3iol36vzUfs5I0JTb-LbIF99Mq5dIyZiGViuifiNVSkXAtaKbQgAFU4K7xE22yAs3qUcCUSybZqHobPKpIulwmO8MmrDXRkmILUKLnoIHrri_w73adcgAFV7NdpV_GSrEyvCtgOdiVMKiaheDEHNZDSPqau8mVZkSly_SZgQjrxe8zEjXgmQ-SDk41Nx8z9Ook3KkrrY0HjawTDabu7BcYgi5V6gRZJU06hpy2Kg_6fvLAX7LNjPIRdfkBT3SbCqPZ2weGK87Esn1ysgDFMVO8EWLqnKAWsmvkJTBHSNz6wJDD8RNup_yyHxmTz-KpS5jBmJDwBJKEASbceATzocUUrUZ0hURFYlsQNRX71gPE9YUp8nlRGFyFKbXdMjPqTvvB7tx9vDnbBVD2a0XPjavsxetJzI2nnw0GhA0fENLogMRyudWgXSBdOEA_grTjOU-r3OKgc5iesDJETrpDXFOqRNcv8WH3VN58C5CMnmzDOae2gbMQ4DaOrr2lz0qeX53dseaeqpUurS8CfyW6YeOB622WoceJeyxCQ1RPs-B9bp7p8reWs4QC9GDQKZ2teyLQq35lVTS8zBYQT3XbAGCM4NBzboCCVVgTEkXYzGrqwpz8nT2clfy04WHqUWKXKokuV_XEK6yzgwx-T4ZKCkmSNJrzmX4_7evnI2-63s2i0uquVeQmr9Va9ZyuiSTHjQ9rs6RfzYCsT3lqKUBngoJIaJn0ALyFq9euZxPWTII5VpeC2DfJvEm4054ycuk2QOYXuszwIl9gGb1S3LbuYm_joa-1Om86mCTCbp_qDxYGMsXEnDYCWSQrquyHP78WHN7bDNXdbQyPxdoKXpAYJPxB10aV5vTmlt_WXfp7vzSqOrkMHRuzsDzzJs6ngBhO6S46GJvJ3Qy_P8W2xJYb9ltyrF2aTQuUlDw5KBsYdrIOP9z4gPGBSuRb-dWf9GJ5sDrgfGifzshrVww8jM_r52nw2ELVQrNLqWMGumOYQUvHqdI1r6JZLJoD2qAZAsFydgWRu3_4vBlXQjQJh61G9oqtQ-amGSccZ4ZC8StgBmQSsW6ZgTNWrurN-oKylyVqMEp0iuyR36LmB43dFqUKi440dJnGTFzyg-cjFqU9CRUYst1gaYLhfacDOH9fiTAPKdJkgSOV2sCkbxcmGElIFr6a21P2AaWUgJnN_kQGRC-chcxbeGOymShoHqe9DB5Yq8wYrXNdLAUKjxMFtmlbxmbLvQMq3UkBoTJSMT66AUOZXlTjPWZ4oDZ4QjN7KyA7iZFuGeqaleaL85r-_lLbAmkIiG_VfXyATh3fYQT6gylqDGaOq4eNCo6G54DmUO3-zy-PoGZ4n44y3mCTGuIEMoTTMlr8GHiMHOP2tTFdbo9H6thxzLcXsIWjlatWcrP7jDuQOJ7RdTtw2NOnqVMuNrv2p4rwr7Dpgzj0BLtTYxhnU_LI4FldI62ejmR4iiavn3PK7pXZSbg55d7M4TFvyJ8rQMMHPbSfamfZ8ENZ4Ma9TX8ffN9j8Qg8CpzZEwtpU7fMVsAFk7U0-4Jq_SVXYZBszP8OE70lZD4xfJW_WnlROppMc1c4e0zfIG4cbLvD4vlMv9uOKDzLdqwBmwCxRoTXyKY500h1mIc7Yy6J0ARgbvfqwr8W8b5ggVrzJjCw7VgFdOBreNqkNf4ZA36TBcd23LrM41xfywXa9IYEUak-VAMb6H6CmRqzhwGCrBSChULY7f8uFt2shZUB6Eg10zuSZ83ofOzXsk5OwX3BcU64wIeuWgQ-wQ3lBJDBx3lZWahP1CXh4GJD1ih7FpNbgkSITB61O0FQ16WDwhA6D5URCJhpZMWCwZXLH6YhJvsKllnIZSWfhDj0fXeEpP-VsR1mqEi92bHQ8wfPYjXh6AexOnf4_ioM7ZlP2X_d3QSvZ-34kcY7Vesf5KVSKPaYNxqqKDfRAXhwNyUEIVFtPMg9oMWhFipj3YqxYs-_frbd7E4kqAJ3BYw4mN_ycRjY7qad3fGIbwaJsEcI1ewJMZ0GSUfcEldh1vvi0PHVlF7mIpKzq0-XnbgQYss9O-Gf_UDl5QXRxDzpvo1nr_k3VkCbs35MupOZbXy1EfaPEyeYMX4zf5en_bHGzxNDwHig0S6CzvMkNXqS4w_1ZnOvvAAAAAAAAAAAAAAAAAAAAAAAABg0TGyEl.eyJraWQiOiJkWWtJU3lseFFlZWNFY0hFTGZ6Rjg4VVpyd2JMb2xOaUNkcHpVSEd3OVVxbiJ8
+        ;
+
+    const res = p.decode(token, public_key);
+
+    try testing.expectError(error.PasetoInvalidTokenSignature, res);
+}

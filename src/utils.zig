@@ -39,7 +39,6 @@ pub fn base64UrlDecode(alloc: Allocator, input: []const u8) ![]const u8 {
     const buffer = try alloc.alloc(u8, decode_len);
     decoder.decode(buffer, input) catch {
         defer alloc.free(buffer);
-
         return "";
     };
 

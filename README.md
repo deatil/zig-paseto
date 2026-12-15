@@ -133,6 +133,9 @@ The PASETO library have encode methods:
  - `v4.local`: paseto.V4Local
  - `v4.public`: paseto.V4Public
 
+ - `v5.local`: paseto.V5Local
+ - `v5.public`: paseto.V5Public
+
 
 ### LICENSE
 
