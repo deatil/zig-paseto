@@ -65,7 +65,7 @@ pub fn jsonDecodeT(comptime T: type, alloc: Allocator, value: []const u8) !json.
     });
 }
 
-pub fn eq(rest: []const u8, needle: []const u8) bool {
+pub fn eql(rest: []const u8, needle: []const u8) bool {
     return std.mem.eql(u8, rest, needle);
 }
 

@@ -45,7 +45,7 @@ pub fn EncodeV2Local(comptime name: []const u8) type {
             const nonce = v2.mac(rand_nonce[0..], msg[0..]);
 
             const tag_len = XChaCha20Poly1305.tag_length;
-            const nonce_length = XChaCha20Poly1305.nonce_length;
+            const nonce_len = XChaCha20Poly1305.nonce_length;
 
             const ciphertext_len = msg.len + tag_len;
 
@@ -61,7 +61,7 @@ pub fn EncodeV2Local(comptime name: []const u8) type {
                 ciphertext[msg.len..][0..tag_len],
                 msg,
                 m2,
-                nonce[0..nonce_length].*,
+                nonce[0..nonce_len].*,
                 key[0..32].*,
             );
 
@@ -83,15 +83,15 @@ pub fn EncodeV2Local(comptime name: []const u8) type {
             }
 
             const tag_len = XChaCha20Poly1305.tag_length;
-            const nonce_length = XChaCha20Poly1305.nonce_length;
+            const nonce_len = XChaCha20Poly1305.nonce_length;
 
-            if (encoded.len < tag_len + nonce_length) {
+            if (encoded.len < tag_len + nonce_len) {
                 return error.PasetoIncorrectTokenFormat;
             }
 
             // Extract components
-            const n = encoded[0..nonce_length];
-            const c = encoded[nonce_length..];
+            const n = encoded[0..nonce_len];
+            const c = encoded[nonce_len..];
 
             // Calculate plaintext length (ciphertext - auth tag)
             const plaintext_len = c.len - tag_len;
@@ -112,7 +112,7 @@ pub fn EncodeV2Local(comptime name: []const u8) type {
                 ciphertext,
                 auth_tag.*,
                 m2,
-                n[0..nonce_length].*,
+                n[0..nonce_len].*,
                 key[0..32].*,
             ) catch {
                 return error.PasetoDecryptionFailed;

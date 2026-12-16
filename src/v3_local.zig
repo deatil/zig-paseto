@@ -68,7 +68,7 @@ pub fn EncodeV3Local(comptime name: []const u8) type {
                 return error.PasetoInvalidKeySize;
             }
 
-            if (encoded.len < 80) {
+            if (encoded.len < 32 + 48) {
                 return error.PasetoIncorrectTokenFormat;
             }
 
@@ -80,7 +80,7 @@ pub fn EncodeV3Local(comptime name: []const u8) type {
             const kdf_res = try v3.kdf(self.alloc, key[0..], n);
 
             const t2 = try v3.mac(self.alloc, kdf_res.ak[0..], local_prefix, n, c, f, i);
-            if (!utils.eq(t2[0..], t)) {
+            if (!utils.eql(t2[0..], t)) {
                 return error.PasetoInvalidPreAuthenticationHeader;
             }
 

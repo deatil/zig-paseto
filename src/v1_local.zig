@@ -87,7 +87,7 @@ pub fn EncodeV1Local(comptime name: []const u8) type {
             const kdf_res = try v1.kdf(key[0..], n[0..16]);
 
             const t2 = try v1.mac(self.alloc, kdf_res.ak[0..], local_prefix, n, c, f);
-            if (!utils.eq(t2[0..], t)) {
+            if (!utils.eql(t2[0..], t)) {
                 return error.PasetoInvalidPreAuthenticationHeader;
             }
 

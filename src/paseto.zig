@@ -217,7 +217,7 @@ pub fn Paseto(comptime Encoder: type, comptime EncodeKeyType: type, comptime Dec
             const header = try t.getHeaderRaw();
             defer self.alloc.free(header);
 
-            if (!utils.eq(header, self.encoder.alg())) {
+            if (!utils.eql(header, self.encoder.alg())) {
                 defer t.deinit();
                 return error.PasetoTokenAlgoInvalid;
             }

@@ -60,7 +60,7 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
 
             const t = try v5.mac(self.alloc, kdf_res.ak[0..], local_prefix, nonce[0..], ciphertext, f, i);
 
-            // Combine nonce + ciphertext + t for base64 encoding
+            // Combine nonce + tag + ciphertext + t for base64 encoding
             var out = try self.alloc.alloc(u8, nonce.len + tag.len + msg.len + t.len);
             @memcpy(out[0..nonce.len], nonce[0..]);
             @memcpy(out[nonce.len..][0..tag.len], tag[0..]);
@@ -76,7 +76,7 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
                 return error.PasetoInvalidKeySize;
             }
 
-            if (encoded.len < 92) {
+            if (encoded.len < 32 + 16 + 64) {
                 return error.PasetoIncorrectTokenFormat;
             }
 
@@ -89,7 +89,7 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
             const kdf_res = try v5.kdf(self.alloc, key[0..], n);
 
             const t2 = try v5.mac(self.alloc, kdf_res.ak[0..], local_prefix, n, c, f, i);
-            if (!utils.eq(t2[0..], t)) {
+            if (!utils.eql(t2[0..], t)) {
                 return error.PasetoInvalidPreAuthenticationHeader;
             }
 

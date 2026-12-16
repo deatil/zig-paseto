@@ -31,6 +31,7 @@ pub fn EncodeV5Public(comptime name: []const u8) type {
 
         // Sign a message (m) with the private key (sk).
         // PASETO v5 public signature primitive.
+        // https://github.com/paseto-standard/paseto-spec/blob/master/docs/01-Protocol-Versions/Version5.md#sign
         pub fn encode(self: Self, r: std.Random, msg: []const u8, key: MLDSA87.SecretKey, f: []const u8, i: []const u8) ![]u8 {
             _ = r;
 
@@ -54,6 +55,7 @@ pub fn EncodeV5Public(comptime name: []const u8) type {
         }
 
         // PASETO v5 signature verification primitive.
+        // https://github.com/paseto-standard/paseto-spec/blob/master/docs/01-Protocol-Versions/Version5.md#verify
         pub fn decode(self: Self, encoded: []const u8, key: MLDSA87.PublicKey, f: []const u8, i: []const u8) ![]u8 {
             if (encoded.len < encoded_length) {
                 return error.PasetoIncorrectTokenFormat;

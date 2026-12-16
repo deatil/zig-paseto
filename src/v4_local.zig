@@ -72,7 +72,7 @@ pub fn EncodeV4Local(comptime name: []const u8) type {
                 return error.PasetoInvalidKeySize;
             }
 
-            if (encoded.len < 64) {
+            if (encoded.len < 32 + 32) {
                 return error.PasetoIncorrectTokenFormat;
             }
 
@@ -84,7 +84,7 @@ pub fn EncodeV4Local(comptime name: []const u8) type {
             const kdf_res = try v4.kdf(key[0..], n);
 
             const t2 = try v4.mac(self.alloc, kdf_res.ak[0..], local_prefix, n, c, f, i);
-            if (!utils.eq(t2[0..], t)) {
+            if (!utils.eql(t2[0..], t)) {
                 return error.PasetoInvalidPreAuthenticationHeader;
             }
 

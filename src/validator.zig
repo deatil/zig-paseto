@@ -34,7 +34,7 @@ pub const Validator = struct {
 
         if (message.value.object.get("aud")) |val| {
             if (val == .string) {
-                if (utils.eq(audience, val.string)) {
+                if (utils.eql(audience, val.string)) {
                     return true;
                 }
             }
@@ -50,7 +50,7 @@ pub const Validator = struct {
 
         if (message.value.object.get("jti")) |val| {
             if (val == .string) {
-                if (utils.eq(id, val.string)) {
+                if (utils.eql(id, val.string)) {
                     return true;
                 }
             }
@@ -66,7 +66,7 @@ pub const Validator = struct {
 
         if (message.value.object.get("sub")) |val| {
             if (val == .string) {
-                if (utils.eq(subject, val.string)) {
+                if (utils.eql(subject, val.string)) {
                     return true;
                 }
             }
@@ -82,7 +82,7 @@ pub const Validator = struct {
 
         if (message.value.object.get("iss")) |val| {
             if (val == .string) {
-                if (utils.eq(issuer, val.string)) {
+                if (utils.eql(issuer, val.string)) {
                     return true;
                 }
             }
