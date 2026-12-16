@@ -134,7 +134,15 @@ The PASETO library have encode methods:
  - `v4.public`: paseto.V4Public
 
  - `v5.local`: paseto.V5Local
+ - `v5.local`: paseto.V5StdLocal
  - `v5.public`: paseto.V5Public
+
+ - `v6.local`: paseto.V6Local
+ - `v6.local`: paseto.V6StdLocal
+ - `v6.public`: paseto.V6Public
+
+* `Tip`: `paseto.V5StdLocal`, `paseto.V6StdLocal` is from paseto `spec`,
+`paseto.V5Local`, `paseto.V6Local` is from `zig-paseto` custom.
 
 
 ### LICENSE

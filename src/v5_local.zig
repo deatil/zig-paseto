@@ -7,8 +7,10 @@ const Aes256Gcm = crypto.aead.aes_gcm.Aes256Gcm;
 
 const v5 = @import("v5.zig");
 const utils = @import("utils.zig");
+const v3_local = @import("v3_local.zig");
 
 pub const V5Local = EncodeV5Local("v5.local");
+pub const V5StdLocal = v3_local.EncodeV3Local("v5.local");
 
 pub fn EncodeV5Local(comptime name: []const u8) type {
     return struct {
@@ -35,14 +37,14 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
                 return error.PasetoInvalidKeySize;
             }
 
-            // Generate random 12-byte nonce for Aes256Gcm
-            var nonce: [12]u8 = undefined;
+            // Generate random 32-byte nonce for Aes256Gcm
+            var nonce: [32]u8 = undefined;
             r.bytes(&nonce);
 
             var ciphertext = try self.alloc.alloc(u8, msg.len);
             defer self.alloc.free(ciphertext);
 
-            const kdf_res = try v5.kdf(key[0..], nonce[0..]);
+            const kdf_res = try v5.kdf(self.alloc, key[0..], nonce[0..]);
 
             var tag: [16]u8 = undefined;
 
@@ -56,7 +58,7 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
                 kdf_res.ek,
             );
 
-            const t = try v5.mac(self.alloc, kdf_res.ak, local_prefix, nonce[0..], ciphertext, f, i);
+            const t = try v5.mac(self.alloc, kdf_res.ak[0..], local_prefix, nonce[0..], ciphertext, f, i);
 
             // Combine nonce + ciphertext + t for base64 encoding
             var out = try self.alloc.alloc(u8, nonce.len + tag.len + msg.len + t.len);
@@ -74,19 +76,19 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
                 return error.PasetoInvalidKeySize;
             }
 
-            if (encoded.len < 64) {
+            if (encoded.len < 92) {
                 return error.PasetoIncorrectTokenFormat;
             }
 
             // Extract components
-            const n = encoded[0..12];
-            const tag = encoded[12 .. 12 + 16];
-            const c = encoded[12 + 16 .. encoded.len - 32];
-            const t = encoded[encoded.len - 32 ..];
+            const n = encoded[0..32];
+            const tag = encoded[32 .. 32 + 16];
+            const c = encoded[32 + 16 .. encoded.len - 64];
+            const t = encoded[encoded.len - 64 ..];
 
-            const kdf_res = try v5.kdf(key[0..], n);
+            const kdf_res = try v5.kdf(self.alloc, key[0..], n);
 
-            const t2 = try v5.mac(self.alloc, kdf_res.ak, local_prefix, n, c, f, i);
+            const t2 = try v5.mac(self.alloc, kdf_res.ak[0..], local_prefix, n, c, f, i);
             if (!utils.eq(t2[0..], t)) {
                 return error.PasetoInvalidPreAuthenticationHeader;
             }

@@ -6,7 +6,8 @@ const Allocator = std.mem.Allocator;
 pub const ecdsa = std.crypto.sign.ecdsa;
 pub const Ed25519 = std.crypto.sign.Ed25519;
 pub const EcdsaP384Sha384 = ecdsa.EcdsaP384Sha384;
-pub const MLDSA65 = std.crypto.sign.mldsa.MLDSA65;
+pub const MLDSA44 = std.crypto.sign.mldsa.MLDSA44;
+pub const MLDSA87 = std.crypto.sign.mldsa.MLDSA87;
 
 pub const rsa = @import("zig-rsa");
 pub const parser = @import("parser.zig");
@@ -34,6 +35,10 @@ pub const v5 = @import("v5.zig");
 pub const v5_local = @import("v5_local.zig");
 pub const v5_public = @import("v5_public.zig");
 
+pub const v6 = @import("v6.zig");
+pub const v6_local = @import("v6_local.zig");
+pub const v6_public = @import("v6_public.zig");
+
 pub const V1Local = Paseto(v1_local.V1Local, []const u8, []const u8);
 pub const V1Public = Paseto(v1_public.V1Public, rsa.SecretKey, rsa.PublicKey);
 
@@ -47,7 +52,12 @@ pub const V4Local = Paseto(v4_local.V4Local, []const u8, []const u8);
 pub const V4Public = Paseto(v4_public.V4Public, Ed25519.SecretKey, Ed25519.PublicKey);
 
 pub const V5Local = Paseto(v5_local.V5Local, []const u8, []const u8);
-pub const V5Public = Paseto(v5_public.V5Public, MLDSA65.SecretKey, MLDSA65.PublicKey);
+pub const V5StdLocal = Paseto(v5_local.V5StdLocal, []const u8, []const u8);
+pub const V5Public = Paseto(v5_public.V5Public, MLDSA87.SecretKey, MLDSA87.PublicKey);
+
+pub const V6Local = Paseto(v6_local.V6Local, []const u8, []const u8);
+pub const V6StdLocal = Paseto(v6_local.V6StdLocal, []const u8, []const u8);
+pub const V6Public = Paseto(v6_public.V6Public, MLDSA44.SecretKey, MLDSA44.PublicKey);
 
 pub const Error = error{
     PasetoTokenInvalid,
@@ -199,7 +209,7 @@ pub fn Paseto(comptime Encoder: type, comptime EncodeKeyType: type, comptime Dec
             var t = Token.init(self.alloc);
             t.parse(token_string);
 
-            if (t.getPartCount() < 3) {
+            if (t.getPartCount() < 3 or t.getPartCount() > 4) {
                 defer t.deinit();
                 return Error.PasetoTokenInvalid;
             }
