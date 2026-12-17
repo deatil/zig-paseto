@@ -60,11 +60,11 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
 
             const t = try v5.mac(self.alloc, kdf_res.ak[0..], local_prefix, nonce[0..], ciphertext, f, i);
 
-            // Combine nonce + tag + ciphertext + t for base64 encoding
-            var out = try self.alloc.alloc(u8, nonce.len + tag.len + msg.len + t.len);
+            // Combine nonce + ciphertext + tag + t for base64 encoding
+            var out = try self.alloc.alloc(u8, nonce.len + ciphertext.len + tag.len + t.len);
             @memcpy(out[0..nonce.len], nonce[0..]);
-            @memcpy(out[nonce.len..][0..tag.len], tag[0..]);
-            @memcpy(out[nonce.len + tag.len ..][0..msg.len], ciphertext);
+            @memcpy(out[nonce.len..][0..ciphertext.len], ciphertext);
+            @memcpy(out[nonce.len + ciphertext.len ..][0..tag.len], tag[0..]);
             @memcpy(out[out.len - t.len ..], t[0..]);
 
             return out;
@@ -82,8 +82,8 @@ pub fn EncodeV5Local(comptime name: []const u8) type {
 
             // Extract components
             const n = encoded[0..32];
-            const tag = encoded[32 .. 32 + 16];
-            const c = encoded[32 + 16 .. encoded.len - 64];
+            const c = encoded[32 .. encoded.len - 16 - 64];
+            const tag = encoded[encoded.len - 16 - 64 ..][0..16];
             const t = encoded[encoded.len - 64 ..];
 
             const kdf_res = try v5.kdf(self.alloc, key[0..], n);
