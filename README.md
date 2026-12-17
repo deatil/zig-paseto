@@ -142,7 +142,7 @@ The PASETO library have encode methods:
  - `v6.public`: paseto.V6Public
 
 > [!Tip]
-> `paseto.V5StdLocal`, `paseto.V6StdLocal` is from paseto `spec`, `paseto.V5Local`, `paseto.V6Local` is from `zig-paseto` custom. `paseto.V5Local` use `Aes256Gcm` and `HkdfSha512` kdf and mac, `paseto.V6Local` use `Aegis256` and `Blake3` kdf and mac.
+> `paseto.V5StdLocal`, `paseto.V6StdLocal` is from paseto `spec`, `paseto.V5Local`, `paseto.V6Local` is from `zig-paseto` custom. `paseto.V5Local` use `Aes256Gcm` and `HkdfSha512` kdf and `HmacSha512` mac, `paseto.V6Local` use `Aegis256` and `Blake3` kdf and mac.
 
 
 ### LICENSE
